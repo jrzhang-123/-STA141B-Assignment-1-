@@ -1,0 +1,142 @@
+---
+title: "STA141B Assignment 1"
+output: html_document
+date: "2026-04-14"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+```{r}
+read_wireless <- function(file_path) {
+  
+  lines <- readLines(gzfile(file_path))
+  
+  # Remove comment lines.
+  lines <- lines[substring(lines, 1, 1) != "#"]
+  
+  # Remove empty lines
+  lines <- lines[nchar(lines) > 0]
+  
+  # create an empty list and stored results in it.
+  all_rows <- vector("list", length(lines))
+
+  for (i in 1:length(lines)) {
+    
+    # Separate with ;
+    parts <- strsplit(lines[i], ";")[[1]]
+    
+    if (length(parts) < 4) {
+      all_rows[[i]] <- NULL
+      next
+    }
+    
+    # The first four parts are t, id, pos, and degree.
+    t_part <- parts[1]
+    id_part <- parts[2]
+    pos_part <- parts[3]
+    degree_part <- parts[4]
+    
+    # Remove the field names.
+    time_val <- as.numeric(substring(t_part, 3))
+    sensor_val <- substring(id_part, 4)
+    pos_val <- substring(pos_part, 5)
+    degree_val <- as.numeric(substring(degree_part, 8))
+    
+    # the detected devices
+    device_parts <- parts[-c(1, 2, 3, 4)]
+    
+    # skip if no device
+    if (length(device_parts) == 0) {
+      all_rows[[i]] <- NULL
+      next
+    }
+    
+    # Parse each device in this line.
+    one_line_data <- lapply(device_parts, function(x) {
+      
+      # seperate
+      temp <- strsplit(x, "=")[[1]]
+      
+      if (length(temp) != 2) {
+        return(NULL)
+      }
+      
+      mac_val <- temp[1]
+
+      info <- strsplit(temp[2], ",")[[1]]
+
+      if (length(info) != 3) {
+        return(NULL)
+      }
+      
+      signal_val <- as.numeric(info[1])
+      channel_val <- as.numeric(info[2])
+      type_val <- as.numeric(info[3])
+    
+      # If NA, it means that there is problem with this device record.
+      if (any(is.na(c(signal_val, channel_val, type_val)))) {
+        return(NULL)
+      }
+      
+      # Returns a single-row data frame.
+      data.frame(
+        time = time_val,
+        sensor_id = sensor_val,
+        position = pos_val,
+        orientation = degree_val,
+        mac = mac_val,
+        signal = signal_val,
+        channel = channel_val,
+        device_type = type_val,
+        stringsAsFactors = FALSE
+      )
+    })
+    
+    # remove NULL
+    one_line_data <- one_line_data[!sapply(one_line_data, is.null)]
+    
+    # record as NULL if no valid device
+    if (length(one_line_data) == 0) {
+      all_rows[[i]] <- NULL
+    } else {
+      # Merge all devices in this row.
+      all_rows[[i]] <- do.call(rbind, one_line_data)
+    }
+  }
+  
+  # Remove empty
+  all_rows <- all_rows[!sapply(all_rows, is.null)]
+  
+  # Merge All Rows
+  final_data <- do.call(rbind, all_rows)
+  
+  # set `device_type` as a factor
+  final_data$device_type <- factor(final_data$device_type)
+  
+  return(final_data)
+}
+```
+
+```{r}
+df <- read_wireless("C:/Users/Jeffr/Downloads/offline.gz")
+glimpse(df)  # see Data Structure
+head(df)
+```
+```{r}
+nrow(df)  # View total number of lines
+ncol(df) # View Column Count
+
+colSums(is.na(df)) # Check for missing values
+
+summary(df$signal) # View Signal Strength Distribution
+summary(df$channel) # View Channel Range
+table(df$device_type) # View Device Type Distribution
+
+length(unique(df$sensor_id)) # View Different Sensor Counts
+length(unique(df$mac)) # View the number of different devices
+```
+
+#I used the readLines() functions to read the gzfile. I first removed comment lines, then split each observation line by colons. After extracting the first four fields (t, id, pos, and degree), I parsed the remaining device records one by one. Finally, I combined all parsed rows into a single data frame and converted device_type into a factor.
